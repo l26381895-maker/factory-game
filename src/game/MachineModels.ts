@@ -54,8 +54,24 @@ export function buildMachineModel(type: MachineType): MModel {
       g.add(cyl(0.55, 1.2, 0.7, M(0xf7c08a, 0.55), 0, 2.57, -0.1, 28));
       g.add(cyl(0.3, 0.36, 1.7, steel, 0.45, 3.35, -0.35)); g.add(cyl(0.4, 0.3, 0.15, dark, 0.45, 4.25, -0.35));
       g.add(box(1.2, 1.1, 0.2, dark, 0, 1.0, 1.12, 0.06));
-      const doorRim = tor(0.58, 0.075, metal(0xf2c58c, 0.5), 0, 1.0, 1.245, 24); g.add(doorRim);
-      const door = glow(0xff8a3d, 0.5); g.add(box(0.9, 0.8, 0.1, door, 0, 1.0, 1.24, 0.05));
+      // Layered fire-door: recessed gasket, soft metal surround, glowing
+      // ceramic window, inset lip and a restrained pair of service hinges.
+      g.add(box(1.12, 1.02, 0.09, M(0x694f47, 0.78, 0.08), 0, 1.0, 1.245, 0.11));
+      g.add(box(1.02, 0.92, 0.10, M(0xe8c49a, 0.52, 0.18), 0, 1.0, 1.30, 0.12));
+      const doorRim = tor(0.58, 0.075, metal(0xf2c58c, 0.5), 0, 1.0, 1.335, 24); g.add(doorRim);
+      const door = glow(0xff8a3d, 0.5); g.add(box(0.76, 0.66, 0.055, door, 0, 1.0, 1.335, 0.1));
+      const innerLip = tor(0.37, 0.025, M(0xffbc76, 0.5, 0.05), 0, 1.0, 1.37, 20); g.add(innerLip);
+      for (const y of [0.72, 1.28]) {
+        g.add(box(0.1, 0.2, 0.035, metal(PAL.grey, 0.48), 0.49, y, 1.30, 0.025));
+        g.add(cyl(0.045, 0.045, 0.2, metal(0xd3dce2, 0.44), 0.52, y, 1.33, 10));
+      }
+      const handleStem = box(0.06, 0.2, 0.055, metal(PAL.grey, 0.46), 0.37, 1.0, 1.40, 0.025);
+      const handleGrip = sph(0.055, M(PAL.light, 0.5), 0.37, 0.88, 1.4, 10);
+      g.add(handleStem, handleGrip);
+      for (const x of [-0.43, 0.43]) for (const y of [0.67, 1.33]) {
+        const fastener = cyl(0.025, 0.025, 0.018, metal(PAL.light, 0.44), x, y, 1.36, 8);
+        fastener.rotation.x = Math.PI / 2; g.add(fastener);
+      }
       g.add(cyl(0.12, 0.12, 1.7, M(PAL.teal, 0.4, 0.3), -1.45, 1.1, -0.2, 12)); const hp = cyl(0.12, 0.12, 0.9, M(PAL.teal, 0.4, 0.3), -1.0, 1.95, -0.2, 12); hp.rotation.z = Math.PI / 2; g.add(hp);
       const smoke: THREE.Mesh[] = [];
       for (let i = 0; i < 4; i++) {
