@@ -217,6 +217,26 @@ export function buildMachineModel(type: MachineType): MModel {
       break;
     }
   }
+  // A distinct drive package gives every production station a readable power
+  // train: cushioned mount, finned motor shell, guarded end bell and live rotor.
+  const drive = new THREE.Group();
+  drive.position.set(-def.w * 0.5 - 0.16, 0.78, -def.d * 0.24);
+  drive.add(box(0.62, 0.64, 0.72, M(0x57646e, 0.64, 0.22), 0, 0, 0, 0.13));
+  drive.add(box(0.66, 0.11, 0.75, M(PAL.dark, 0.78, 0.22), 0, -0.32, 0, 0.045));
+  const motorCan = cyl(0.23, 0.23, 0.5, M(c, 0.48, 0.28), 0.02, 0.02, 0, 18); motorCan.rotation.z = Math.PI / 2; drive.add(motorCan);
+  for (let fin = 0; fin < 5; fin++) {
+    const ring = tor(0.235, 0.018, metal(0xaeb9c0, 0.48), -0.16 + fin * 0.08, 0.02, 0, 16);
+    ring.rotation.y = Math.PI / 2; drive.add(ring);
+  }
+  const guard = tor(0.25, 0.035, metal(0xc0c9cf, 0.5), -0.29, 0.02, 0, 18); guard.rotation.y = Math.PI / 2; drive.add(guard);
+  const rotor = new THREE.Group(); rotor.position.x = -0.3;
+  const hub = cyl(0.075, 0.075, 0.055, metal(PAL.light, 0.36), 0, 0, 0, 12); hub.rotation.z = Math.PI / 2; rotor.add(hub);
+  for (let blade = 0; blade < 3; blade++) {
+    const fin = box(0.035, 0.2, 0.065, M(PAL.light, 0.52, 0.18), 0, 0.13, 0, 0.025);
+    fin.rotation.x = blade * Math.PI * 2 / 3; rotor.add(fin);
+  }
+  drive.add(rotor); g.add(drive);
+
   // Machine-family finishing kit: inset service grille, corner fasteners and
   // vibration-isolated feet create a consistent manufactured silhouette.
   const panelW = Math.min(1.25, def.w * 0.42);
@@ -234,6 +254,13 @@ export function buildMachineModel(type: MachineType): MModel {
     g.add(box(0.34, 0.12, 0.34, M(0x343b40, 0.92), x, 0.18, z, 0.06));
     g.add(box(0.22, 0.06, 0.22, metal(0x7d878e, 0.58), x, 0.27, z, 0.04));
   }
+  const processAnim = anim;
+  anim = (dt, t, k, state) => {
+    const active = state === 'working' || state === 'producing';
+    drive.visible = state !== 'off';
+    rotor.rotation.x += dt * (active ? 14 + k * 8 : state === 'idle' ? 1.2 : state === 'fault' ? 0 : 3.5);
+    return processAnim(dt, t, k, state);
+  };
   g.traverse((o) => { if ((o as THREE.Mesh).isMesh) { o.matrixAutoUpdate = true; } });
   return { group: g, anim, lamp, screen };
 }

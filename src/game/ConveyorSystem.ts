@@ -292,6 +292,9 @@ export class BeltRenderer {
   readonly group = new THREE.Group();
   private meshes: { frame: THREE.InstancedMesh; surf: THREE.InstancedMesh }[] = [];
   private rollers: THREE.InstancedMesh;
+  private supports: THREE.InstancedMesh;
+  private spinQ = new THREE.Quaternion();
+  private spinAxis = new THREE.Vector3(0, 1, 0);
   private tex: THREE.CanvasTexture;
   private itemMeshes = new Map<ItemId, THREE.InstancedMesh>();
   private counts = new Map<ItemId, number>();
@@ -326,22 +329,34 @@ export class BeltRenderer {
     this.rollers = new THREE.InstancedMesh(rollerGeo, new THREE.MeshStandardMaterial({ color: 0x87939c, roughness: 0.42, metalness: 0.55 }), 6000);
     this.rollers.castShadow = false; this.rollers.receiveShadow = true; this.rollers.frustumCulled = false; this.rollers.count = 0;
     this.group.add(this.rollers);
+    const supportGeo = new THREE.BoxGeometry(0.09, 0.28, 0.09);
+    this.supports = new THREE.InstancedMesh(supportGeo, new THREE.MeshStandardMaterial({ color: 0x52616b, roughness: 0.68, metalness: 0.32 }), 7200);
+    this.supports.castShadow = false; this.supports.receiveShadow = true; this.supports.frustumCulled = false; this.supports.count = 0;
+    this.group.add(this.supports);
   }
   /** Перестроить матрицы конвейеров */
   rebuild(belts: Belt[]) {
     const cnt = [0, 0, 0];
     let rollerCount = 0;
+    let supportCount = 0;
     for (const b of belts) {
       const k = b.curve === 0 ? 0 : b.curve === 1 ? 1 : 2;
       const yaw = -b.rot * Math.PI / 2;
       this.dummy.position.set(b.cx + 0.5, 0, b.cz + 0.5); this.dummy.rotation.set(0, yaw, 0); this.dummy.scale.set(1, 1, 1);
       this.dummy.updateMatrix();
       this.meshes[k].frame.setMatrixAt(cnt[k], this.dummy.matrix); this.meshes[k].surf.setMatrixAt(cnt[k], this.dummy.matrix); cnt[k]++;
+      for (const side of [-0.34, 0.34]) {
+        this.dummy.position.set(b.cx + 0.5 + Math.sin(yaw) * side, 0.14, b.cz + 0.5 + Math.cos(yaw) * side); this.dummy.rotation.set(0, yaw, 0); this.dummy.scale.set(1, 1, 1);
+        this.dummy.updateMatrix();
+        if (supportCount < this.supports.instanceMatrix.count) this.supports.setMatrixAt(supportCount++, this.dummy.matrix);
+      }
       const pieces = b.curve === 0 ? 5 : 4;
       for (let i = 0; i < pieces; i++) {
         const u = (i + 0.5) / pieces;
-        const x = b.cx + 0.5 + (b.curve === 0 ? u - 0.5 : (u - 0.5) * 0.7);
-        const z = b.cz + 0.5 + (b.curve === 0 ? 0 : (u - 0.5) * 0.7);
+        const along = b.curve === 0 ? u - 0.5 : (u - 0.5) * 0.7;
+        const across = b.curve === 0 ? 0 : (u - 0.5) * 0.7;
+        const x = b.cx + 0.5 + Math.cos(yaw) * along + Math.sin(yaw) * across;
+        const z = b.cz + 0.5 - Math.sin(yaw) * along + Math.cos(yaw) * across;
         this.dummy.position.set(x, 0.205, z); this.dummy.rotation.set(Math.PI / 2, yaw, 0); this.dummy.scale.set(1, 1, 1);
         this.dummy.updateMatrix();
         if (rollerCount < this.rollers.instanceMatrix.count) this.rollers.setMatrixAt(rollerCount++, this.dummy.matrix);
@@ -349,6 +364,8 @@ export class BeltRenderer {
     }
     this.rollers.count = rollerCount;
     this.rollers.instanceMatrix.needsUpdate = true;
+    this.supports.count = supportCount;
+    this.supports.instanceMatrix.needsUpdate = true;
     this.meshes.forEach((m, i) => { m.frame.count = cnt[i]; m.surf.count = cnt[i]; m.frame.instanceMatrix.needsUpdate = true; m.surf.instanceMatrix.needsUpdate = true; });
   }
   private put(type: ItemId, x: number, y: number, z: number, yaw: number) {
@@ -359,6 +376,14 @@ export class BeltRenderer {
   }
   renderItems(dt: number, speed: number, belts: Belt[], others: GridThing[]) {
     this.scroll -= dt * speed;
+    this.spinQ.setFromAxisAngle(this.spinAxis, dt * speed * 2.4);
+    for (let i = 0; i < this.rollers.count; i++) {
+      this.rollers.getMatrixAt(i, this.dummy.matrix);
+      this.dummy.matrix.decompose(this.dummy.position, this.dummy.quaternion, this.dummy.scale);
+      this.dummy.quaternion.multiply(this.spinQ);
+      this.dummy.updateMatrix(); this.rollers.setMatrixAt(i, this.dummy.matrix);
+    }
+    if (this.rollers.count) this.rollers.instanceMatrix.needsUpdate = true;
     this.tex.offset.y = this.scroll % 1;
     this.counts.clear();
     for (const b of belts) {
