@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import type { MachineType, MState, WorkerRole } from './data';
 import { MACHINES, ROLES } from './data';
-import { box, cyl, sph, tor, M, metal, glow, glass, PAL, itemMat } from './ModelKit';
+import { box, cyl, sph, tor, M, metal, glow, glass, PAL, rboxGeo, itemMat } from './ModelKit';
 
 export const STATE_COLORS: Record<MState, number> = {
   off: 0x8a949e, idle: 0xffd25e, working: 0x6fe0a0, producing: 0x6cd5ff, overload: 0xff9a4d, fault: 0xff5a5a,
@@ -31,6 +31,16 @@ function base(w: number, d: number) {
 }
 
 const smooth = (x: number) => x * x * (3 - 2 * x);
+type Pose = [number, number, number, number?, number?, number?];
+function instancedParts(geo: THREE.BufferGeometry, mat: THREE.Material, poses: Pose[], castShadow = true) {
+  const mesh = new THREE.InstancedMesh(geo, mat, poses.length);
+  const d = new THREE.Object3D();
+  poses.forEach(([x, y, z, rx = 0, ry = 0, rz = 0], i) => {
+    d.position.set(x, y, z); d.rotation.set(rx, ry, rz); d.updateMatrix(); mesh.setMatrixAt(i, d.matrix);
+  });
+  mesh.instanceMatrix.needsUpdate = true; mesh.castShadow = castShadow; mesh.receiveShadow = true;
+  return mesh;
+}
 
 export function buildMachineModel(type: MachineType): MModel {
   const def = MACHINES[type];
@@ -44,11 +54,12 @@ export function buildMachineModel(type: MachineType): MModel {
   switch (type) {
     case 'furnace': {
       g.add(cyl(1.2, 1.3, 2.0, body, 0, 1.22, -0.1, 28));
+      const ribPoses: Pose[] = [];
       for (let i = 0; i < 8; i++) {
         const a = i * Math.PI / 4;
-        const rib = box(0.16, 1.55, 0.14, M(0xf6bd75, 0.58), Math.sin(a) * 1.18, 1.23, -0.1 + Math.cos(a) * 1.18, 0.055);
-        rib.rotation.y = a; g.add(rib);
+        ribPoses.push([Math.sin(a) * 1.18, 1.23, -0.1 + Math.cos(a) * 1.18, 0, a, 0]);
       }
+      g.add(instancedParts(rboxGeo(0.16, 1.55, 0.14, 0.055), M(0xf6bd75, 0.58), ribPoses));
       g.add(cyl(1.32, 1.32, 0.14, dark, 0, 0.5, -0.1, 28));
       g.add(cyl(1.28, 1.28, 0.14, dark, 0, 1.75, -0.1, 28));
       g.add(cyl(0.55, 1.2, 0.7, M(0xf7c08a, 0.55), 0, 2.57, -0.1, 28));
@@ -78,12 +89,14 @@ export function buildMachineModel(type: MachineType): MModel {
         const sm = new THREE.MeshStandardMaterial({ color: 0xe6ebf0, transparent: true, opacity: 0.5, roughness: 1, depthWrite: false });
         const s = sph(0.4, sm, 0.45, 4.5, -0.35, 10); s.castShadow = false; smoke.push(s); g.add(s);
       }
-      anim = (_dt, t, k) => {
-        door.emissiveIntensity = 0.35 + 2.0 * k * (0.85 + 0.15 * Math.sin(t * 9));
+      anim = (_dt, t, k, state) => {
+        const hot = state === 'working' || state === 'producing';
+        door.emissiveIntensity = hot ? 0.45 + 1.35 * k * (0.9 + 0.1 * Math.sin(t * 5)) : 0.08;
         smoke.forEach((s, i) => {
-          const p = (t * 0.35 + i / 4) % 1;
-          s.position.y = 4.4 + p * 2.4; s.position.x = 0.45 + p * 0.5; s.scale.setScalar(0.4 + p * 1.0);
-          (s.material as THREE.MeshStandardMaterial).opacity = (1 - p) * 0.5 * Math.min(1, k * 2);
+          const p = (t * 0.22 + i / 4) % 1;
+          s.visible = hot;
+          s.position.y = 4.4 + p * 2.2; s.position.x = 0.45 + p * 0.32; s.scale.setScalar(0.38 + p * 0.55);
+          (s.material as THREE.MeshStandardMaterial).opacity = hot ? (1 - p) * 0.3 * k : 0;
         });
         return null;
       };
@@ -120,10 +133,11 @@ export function buildMachineModel(type: MachineType): MModel {
     case 'lathe': {
       g.add(box(0.9, 0.95, 0.9, body, -1.0, 0.7, 0, 0.06)); g.add(box(0.9, 0.95, 0.9, body, 1.0, 0.7, 0, 0.06));
       g.add(box(2.9, 0.3, 1.1, M(0x7f93a6, 0.45, 0.3), 0, 1.3, 0, 0.05));
-      for (const z of [-0.42, 0.42]) {
-        g.add(box(2.35, 0.075, 0.09, metal(0xc6d1d8, 0.42), 0.05, 1.5, z, 0.025));
-        for (const x of [-0.75, -0.25, 0.25, 0.75]) g.add(cyl(0.035, 0.035, 0.025, metal(0x7c8791, 0.5), x, 1.55, z, 8));
-      }
+      const bedPoses: Pose[] = [[0.05, 1.5, -0.42], [0.05, 1.5, 0.42]];
+      g.add(instancedParts(rboxGeo(2.35, 0.075, 0.09, 0.025), metal(0xc6d1d8, 0.42), bedPoses));
+      const bedFasteners: Pose[] = [];
+      for (const z of [-0.42, 0.42]) for (const x of [-0.75, -0.25, 0.25, 0.75]) bedFasteners.push([x, 1.55, z]);
+      g.add(instancedParts(new THREE.CylinderGeometry(0.035, 0.035, 0.025, 8), metal(0x7c8791, 0.5), bedFasteners, false));
       g.add(box(0.9, 0.9, 0.95, M(PAL.light, 0.5), -1.0, 1.9, 0, 0.07));
       g.add(box(0.5, 0.6, 0.6, M(PAL.light, 0.5), 1.1, 1.75, 0, 0.06));
       const chuck = new THREE.Group(); chuck.position.set(-0.4, 1.9, 0);
@@ -172,16 +186,19 @@ export function buildMachineModel(type: MachineType): MModel {
     }
     case 'robot': {
       g.add(cyl(1.15, 1.3, 0.55, M(PAL.light, 0.5), 0, 0.48, -0.1, 28));
+      const robotBearing = tor(0.72, 0.07, metal(0xcbd5da, 0.48), 0, 0.77, -0.1, 24); robotBearing.rotation.x = Math.PI / 2; g.add(robotBearing);
       g.add(box(1.5, 0.9, 1.0, body, -0.5, 0.65, 1.0, 0.06));
       const turn = new THREE.Group(); turn.position.set(0, 0.75, -0.1); g.add(turn);
       turn.add(cyl(0.6, 0.7, 0.35, M(PAL.orange, 0.45), 0, 0.17, 0, 20));
       turn.add(box(0.7, 0.6, 0.7, body, 0, 0.6, 0, 0.1));
       const sh = new THREE.Group(); sh.position.set(0, 0.8, 0); turn.add(sh);
       sh.add(sph(0.3, M(PAL.orange, 0.45), 0, 0, 0, 16));
+      sh.add(tor(0.32, 0.035, metal(0xc2ccd2, 0.5), 0, 0, 0, 18));
       const a1 = new THREE.Group(); sh.add(a1);
       a1.add(box(0.36, 1.7, 0.36, body, 0, 0.85, 0, 0.12));
       const el = new THREE.Group(); el.position.set(0, 1.7, 0); a1.add(el);
       el.add(sph(0.26, M(PAL.orange, 0.45), 0, 0, 0, 16));
+      el.add(tor(0.28, 0.035, metal(0xb9c4ca, 0.48), 0, 0, 0, 18));
       el.add(box(0.3, 1.4, 0.3, body, 0, 0.7, 0, 0.1));
       const wr = new THREE.Group(); wr.position.set(0, 1.4, 0); el.add(wr);
       wr.add(sph(0.2, dark, 0, 0, 0, 12));
@@ -208,38 +225,72 @@ export function buildMachineModel(type: MachineType): MModel {
       const flapL = box(0.9, 0.06, 0.6, M(PAL.light, 0.5), -0.5, 1.9, -0.15, 0.02); const flapR = box(0.9, 0.06, 0.6, M(PAL.light, 0.5), 0.5, 1.9, -0.15, 0.02);
       g.add(flapL, flapR);
       // Twin soft-feed rollers guide the carton into the sealing jaws.
+      const feedRollers: THREE.Group[] = [];
       for (const x of [-0.72, 0.72]) {
-        const guide = cyl(0.13, 0.13, 0.48, M(PAL.light, 0.54, 0.15), x, 1.12, 0.39, 16); guide.rotation.x = Math.PI / 2; g.add(guide);
-        const cap = cyl(0.16, 0.16, 0.045, M(PAL.orange, 0.55), x, 1.12, 0.64, 14); cap.rotation.x = Math.PI / 2; g.add(cap);
+        const assembly = new THREE.Group(); assembly.position.set(x, 1.12, 0.39);
+        const guide = cyl(0.13, 0.13, 0.48, M(PAL.light, 0.54, 0.15), 0, 0, 0, 16); guide.rotation.x = Math.PI / 2; assembly.add(guide);
+        const cap = cyl(0.16, 0.16, 0.045, M(PAL.orange, 0.55), 0, 0, 0.25, 14); cap.rotation.x = Math.PI / 2; assembly.add(cap);
+        feedRollers.push(assembly); g.add(assembly);
       }
       g.add(box(0.18, 0.48, 0.18, metal(PAL.grey, 0.55), -1.1, 1.45, 0.22, 0.035), box(0.18, 0.48, 0.18, metal(PAL.grey, 0.55), 1.1, 1.45, 0.22, 0.035));
       const roll = cyl(0.3, 0.3, 0.4, M(PAL.orange, 0.5), -0.95, 2.05, -0.15, 16); roll.rotation.z = Math.PI / 2; roll.rotation.x = 0; g.add(roll);
       g.add(box(1.0, 0.5, 0.05, glass(), 0, 1.25, 0.8, 0.01));
-      anim = (dt, t, k) => { bx.position.x = ((t * 0.5 * k) % 1) * 2.4 - 1.2; if (k < 0.05) bx.position.x = -1.2; flapL.rotation.z = Math.sin(t * 2) * 0.2 * k; flapR.rotation.z = -Math.sin(t * 2) * 0.2 * k; roll.rotation.x += dt * k * 4; return null; };
+      anim = (dt, t, k) => {
+        bx.position.x = ((t * 0.5 * k) % 1) * 2.4 - 1.2; if (k < 0.05) bx.position.x = -1.2;
+        flapL.rotation.z = Math.sin(t * 2) * 0.2 * k; flapR.rotation.z = -Math.sin(t * 2) * 0.2 * k;
+        roll.rotation.x += dt * k * 4;
+        for (const feed of feedRollers) feed.rotation.z += dt * k * 8;
+        return null;
+      };
       break;
     }
     case 'sorter': {
       g.add(box(0.3, 2.3, 0.35, body, -0.75, 1.35, -0.2, 0.07)); g.add(box(0.3, 2.3, 0.35, body, 0.75, 1.35, -0.2, 0.07));
       g.add(box(1.8, 0.35, 0.5, body, 0, 2.55, -0.2, 0.08));
       g.add(box(1.5, 0.2, 1.1, M(0x5f6b77, 0.8), 0, 0.33, -0.05, 0.04));
+      // Short infeed deck with two soft guide rails and three driven rollers;
+      // the flared side plates clarify that this frame routes physical stock.
+      const feedRollers: THREE.Mesh[] = [];
+      for (const z of [0.28, 0.58, 0.88]) {
+        const roller = cyl(0.085, 0.085, 0.92, metal(0xb4c0c8, 0.5), 0, 0.48, z, 14);
+        roller.rotation.z = Math.PI / 2; feedRollers.push(roller); g.add(roller);
+      }
+      for (const x of [-0.56, 0.56]) g.add(box(0.1, 0.14, 0.95, M(PAL.light, 0.55), x, 0.56, 0.56, 0.045));
+      const sideChutes = [box(0.58, 0.1, 0.38, M(0x8b969d, 0.66, 0.16), -0.94, 0.54, -0.04, 0.035), box(0.58, 0.1, 0.38, M(0x8b969d, 0.66, 0.16), 0.94, 0.54, -0.04, 0.035)];
+      sideChutes[0].rotation.y = -0.3; sideChutes[1].rotation.y = 0.3; g.add(...sideChutes);
       const beam = glow(0xff6b6b, 1.2); const bm = box(1.4, 0.05, 0.05, beam, 0, 1.2, -0.2, 0.01); g.add(bm);
       const pad = new THREE.Group(); pad.position.set(0, 0.55, 0.1); pad.add(box(0.9, 0.3, 0.08, M(PAL.yellow, 0.5), 0, 0.15, 0, 0.02)); g.add(pad);
-      anim = (_dt, t, k) => { bm.position.y = 0.7 + (0.5 + 0.5 * Math.sin(t * 5)) * 1.4 * (k > 0.05 ? 1 : 0); beam.emissiveIntensity = 0.3 + k * 1.6; pad.rotation.y = Math.sin(t * 2.5) * 0.6 * k; return null; };
+      anim = (dt, t, k, state) => {
+        const running = state === 'working' || state === 'producing';
+        bm.position.y = running ? 0.7 + (0.5 + 0.5 * Math.sin(t * 5)) * 1.4 * k : 0.7;
+        beam.emissiveIntensity = running ? 0.5 + k * 1.2 : 0.08;
+        pad.rotation.y = running ? Math.sin(t * 2.5) * 0.6 * k : 0;
+        for (const roller of feedRollers) roller.rotation.x += dt * (running ? 8 * k : 0);
+        return null;
+      };
       break;
     }
     case 'cutter': {
       g.add(box(2.6, 0.95, 1.5, body, 0, 0.7, 0, 0.06));
       g.add(box(2.4, 0.1, 1.3, M(0x5f6b77, 0.6, 0.5), 0, 1.2, 0, 0.02));
       g.add(box(1.3, 0.04, 0.9, metal(0xdbe7ef, 0.25), 0, 1.27, 0, 0.01));
+      for (const x of [-0.82, 0.82]) {
+        g.add(box(0.14, 0.18, 0.22, M(PAL.orange, 0.55), x, 1.39, 0.18, 0.035));
+        g.add(box(0.28, 0.07, 0.22, metal(PAL.grey, 0.48), x, 1.5, 0.18, 0.025));
+      }
       g.add(box(0.2, 1.6, 0.2, M(PAL.light, 0.5), -1.3, 1.8, -0.55, 0.05)); g.add(box(0.2, 1.6, 0.2, M(PAL.light, 0.5), 1.3, 1.8, -0.55, 0.05));
       g.add(box(2.8, 0.3, 0.3, M(PAL.light, 0.5), 0, 2.5, -0.55, 0.06));
       const head = new THREE.Group(); head.position.set(0, 2.2, -0.55); g.add(head);
-      head.add(box(0.4, 0.35, 0.4, dark, 0, 0, 0, 0.06));
+      head.add(box(0.58, 0.42, 0.52, M(PAL.light, 0.5), 0, 0.03, 0, 0.09));
+      head.add(box(0.4, 0.35, 0.4, dark, 0, 0, 0.04, 0.06));
       const beam = glow(0xff4d6d, 2); const lb = cyl(0.015, 0.015, 0.9, beam, 0, -0.62, 0.0, 6); head.add(lb);
       const spark = glow(0xffe08a, 3); const sp = sph(0.07, spark, 0, -1.07, 0, 8); head.add(sp);
-      anim = (_dt, t, k) => {
-        head.position.x = Math.sin(t * 1.3) * 0.7 * k; head.position.z = -0.55 + (0.5 + 0.5 * Math.sin(t * 2.7)) * 0.8 * k;
-        const on = k > 0.2; lb.visible = on; sp.visible = on; sp.scale.setScalar(0.6 + Math.random());
+      anim = (_dt, t, k, state) => {
+        const cutting = state === 'working' || state === 'producing';
+        head.position.x = cutting ? Math.sin(t * 1.3) * 0.7 * k : 0;
+        head.position.z = cutting ? -0.55 + (0.5 + 0.5 * Math.sin(t * 2.7)) * 0.8 * k : -0.55;
+        lb.visible = cutting; sp.visible = cutting;
+        sp.scale.setScalar(cutting ? 0.8 + 0.16 * Math.sin(t * 16) : 0.8);
         return null;
       };
       break;
@@ -254,13 +305,19 @@ export function buildMachineModel(type: MachineType): MModel {
       gantry.add(box(2.2, 0.1, 0.12, steel, 0, 0, 0, 0.02));
       const hd = new THREE.Group(); gantry.add(hd);
       hd.add(box(0.35, 0.3, 0.35, M(PAL.orange, 0.5), 0, 0, 0, 0.05)); hd.add(cyl(0.01, 0.1, 0.22, glow(0xffb36b, 1.5), 0, -0.25, 0, 8));
-      const obj = box(0.8, 1.0, 0.8, M(PAL.teal, 0.4), 0, 0.58, 0, 0.1); g.add(obj);
+      const obj = new THREE.Group();
+      obj.add(box(0.78, 1.0, 0.78, M(PAL.teal, 0.5), 0, 0, 0, 0.13));
+      obj.add(box(0.8, 0.09, 0.8, M(0x8fe2d7, 0.52), 0, 0.48, 0, 0.045));
+      obj.add(box(0.38, 0.24, 0.035, M(0x5aa9a1, 0.58), 0, 0.04, 0.4, 0.025));
+      obj.add(box(0.08, 0.08, 0.025, M(PAL.orange, 0.56), 0.19, 0.04, 0.43, 0.02));
+      obj.position.set(0, 0.08, 0); obj.visible = false; g.add(obj);
       const spool = cyl(0.4, 0.4, 0.5, M(PAL.orange, 0.5), 0, 3.55, -0.9, 20); spool.rotation.z = Math.PI / 2; g.add(spool);
       let prog = 0;
       anim = (dt, t, k) => {
         prog = (prog + dt * 0.18 * k) % 1;
-        const h = 0.05 + prog * 1.0; obj.scale.set(1, h, 1); obj.position.y = 0.58 - 0.5 + h * 0.5; obj.visible = k > 0.05;
-        gantry.position.z = Math.sin(t * 2.1) * 0.7 * k; gantry.position.y = 0.6 + h; hd.position.x = Math.sin(t * 3.3) * 0.8 * k;
+        const h = 0.05 + prog * 1.0; obj.scale.set(1, h, 1); obj.position.y = 0.58 + h * 0.5; obj.visible = k > 0.05;
+        gantry.position.z = Math.sin(t * 2.1) * 0.35 * k; gantry.position.y = 1.5;
+        hd.position.x = Math.sin(t * 3.3) * 0.8 * k; hd.position.y = 1.025 * h - 0.52;
         spool.rotation.x += dt * k * 2; return null;
       };
       break;
@@ -304,10 +361,13 @@ export function buildMachineModel(type: MachineType): MModel {
     g.add(box(0.22, 0.06, 0.22, metal(0x7d878e, 0.58), x, 0.27, z, 0.04));
   }
   const processAnim = anim;
+  let driveSpeed = 0;
   anim = (dt, t, k, state) => {
     const active = state === 'working' || state === 'producing';
     drive.visible = state !== 'off';
-    rotor.rotation.x += dt * (active ? 14 + k * 8 : state === 'idle' ? 1.2 : state === 'fault' ? 0 : 3.5);
+    const targetSpeed = active ? 14 + k * 8 : 0;
+    driveSpeed += (targetSpeed - driveSpeed) * (1 - Math.exp(-8 * dt));
+    rotor.rotation.x += dt * driveSpeed;
     return processAnim(dt, t, k, state);
   };
   g.traverse((o) => { if ((o as THREE.Mesh).isMesh) { o.matrixAutoUpdate = true; } });
