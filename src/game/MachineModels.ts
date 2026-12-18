@@ -217,6 +217,23 @@ export function buildMachineModel(type: MachineType): MModel {
       break;
     }
   }
+  // Machine-family finishing kit: inset service grille, corner fasteners and
+  // vibration-isolated feet create a consistent manufactured silhouette.
+  const panelW = Math.min(1.25, def.w * 0.42);
+  g.add(box(panelW, 0.52, 0.055, M(0x56636d, 0.72, 0.18), -def.w * 0.22, 0.48, def.d / 2 + 0.025, 0.045));
+  for (let i = 0; i < 5; i++) {
+    g.add(box(panelW * 0.72, 0.035, 0.025, metal(0xaeb8bf, 0.56), -def.w * 0.22, 0.31 + i * 0.075, def.d / 2 + 0.065, 0.012));
+  }
+  for (const x of [-def.w * 0.22 - panelW * 0.42, -def.w * 0.22 + panelW * 0.42]) {
+    for (const y of [0.3, 0.66]) {
+      const screw = cyl(0.025, 0.025, 0.018, metal(0xd4dce1, 0.3), x, y, def.d / 2 + 0.062, 8);
+      screw.rotation.x = Math.PI / 2; g.add(screw);
+    }
+  }
+  for (const x of [-def.w * 0.39, def.w * 0.39]) for (const z of [-def.d * 0.38, def.d * 0.38]) {
+    g.add(box(0.34, 0.12, 0.34, M(0x343b40, 0.92), x, 0.18, z, 0.06));
+    g.add(box(0.22, 0.06, 0.22, metal(0x7d878e, 0.58), x, 0.27, z, 0.04));
+  }
   g.traverse((o) => { if ((o as THREE.Mesh).isMesh) { o.matrixAutoUpdate = true; } });
   return { group: g, anim, lamp, screen };
 }

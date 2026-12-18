@@ -291,6 +291,7 @@ function merged(parts: ReturnType<typeof ribbon>[], vcol: boolean) {
 export class BeltRenderer {
   readonly group = new THREE.Group();
   private meshes: { frame: THREE.InstancedMesh; surf: THREE.InstancedMesh }[] = [];
+  private rollers: THREE.InstancedMesh;
   private tex: THREE.CanvasTexture;
   private itemMeshes = new Map<ItemId, THREE.InstancedMesh>();
   private counts = new Map<ItemId, number>();
@@ -319,16 +320,35 @@ export class BeltRenderer {
       const m = new THREE.InstancedMesh(itemGeo(id), itemMat, 700); m.count = 0; m.frustumCulled = false; m.castShadow = false;
       this.group.add(m); this.itemMeshes.set(id, m);
     }
+    // Exposed idler rollers make the belt read as a real mechanism, while a
+    // single instanced draw keeps even large logistics layouts inexpensive.
+    const rollerGeo = new THREE.CylinderGeometry(0.075, 0.075, 0.42, 12);
+    this.rollers = new THREE.InstancedMesh(rollerGeo, new THREE.MeshStandardMaterial({ color: 0x87939c, roughness: 0.42, metalness: 0.55 }), 6000);
+    this.rollers.castShadow = false; this.rollers.receiveShadow = true; this.rollers.frustumCulled = false; this.rollers.count = 0;
+    this.group.add(this.rollers);
   }
   /** Перестроить матрицы конвейеров */
   rebuild(belts: Belt[]) {
     const cnt = [0, 0, 0];
+    let rollerCount = 0;
     for (const b of belts) {
       const k = b.curve === 0 ? 0 : b.curve === 1 ? 1 : 2;
-      this.dummy.position.set(b.cx + 0.5, 0, b.cz + 0.5); this.dummy.rotation.set(0, -b.rot * Math.PI / 2, 0); this.dummy.scale.set(1, 1, 1);
+      const yaw = -b.rot * Math.PI / 2;
+      this.dummy.position.set(b.cx + 0.5, 0, b.cz + 0.5); this.dummy.rotation.set(0, yaw, 0); this.dummy.scale.set(1, 1, 1);
       this.dummy.updateMatrix();
       this.meshes[k].frame.setMatrixAt(cnt[k], this.dummy.matrix); this.meshes[k].surf.setMatrixAt(cnt[k], this.dummy.matrix); cnt[k]++;
+      const pieces = b.curve === 0 ? 5 : 4;
+      for (let i = 0; i < pieces; i++) {
+        const u = (i + 0.5) / pieces;
+        const x = b.cx + 0.5 + (b.curve === 0 ? u - 0.5 : (u - 0.5) * 0.7);
+        const z = b.cz + 0.5 + (b.curve === 0 ? 0 : (u - 0.5) * 0.7);
+        this.dummy.position.set(x, 0.205, z); this.dummy.rotation.set(Math.PI / 2, yaw, 0); this.dummy.scale.set(1, 1, 1);
+        this.dummy.updateMatrix();
+        if (rollerCount < this.rollers.instanceMatrix.count) this.rollers.setMatrixAt(rollerCount++, this.dummy.matrix);
+      }
     }
+    this.rollers.count = rollerCount;
+    this.rollers.instanceMatrix.needsUpdate = true;
     this.meshes.forEach((m, i) => { m.frame.count = cnt[i]; m.surf.count = cnt[i]; m.frame.instanceMatrix.needsUpdate = true; m.surf.instanceMatrix.needsUpdate = true; });
   }
   private put(type: ItemId, x: number, y: number, z: number, yaw: number) {

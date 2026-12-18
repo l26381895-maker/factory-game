@@ -55,7 +55,8 @@ export class World {
     scene.add(this.group);
     const pm = new THREE.PMREMGenerator(renderer);
     scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture;
-    scene.environmentIntensity = 0.4;
+    scene.environmentIntensity = 0.5;
+    pm.dispose();
     this.buildLights(); this.buildOutside(); this.buildFloor(); this.buildShell(); this.buildCeiling(); this.buildPipes(); this.buildDock(); this.buildPlatform();
     this.buildProps(); this.buildZones(); this.buildBoard(); this.rasterize();
     for (let i = 0; i < 6; i++) this.spawnCrate();
@@ -256,12 +257,20 @@ export class World {
     const { x0, x1, z0, z1 } = HALL;
     const defs: [number, number, number][] = [[6.9, 0.2, PAL.teal], [7.45, 0.13, PAL.orange], [7.95, 0.16, PAL.yellow]];
     const brk = new Inst(UBOX, metal(PAL.dark, 0.5), 80, false);
+    const couplers = new Inst(new THREE.CylinderGeometry(1, 1, 1, 16), metal(0xc3cbd0, 0.38), 240, false);
     for (const [y, r, c] of defs) {
       const p = cyl(r, r, x1 - x0 - 1, M(c, 0.4, 0.3), 0, y, z0 + 0.55, 14); p.rotation.z = Math.PI / 2; this.group.add(p);
       const q = cyl(r, r, x1 - x0 - 1, M(c, 0.4, 0.3), 0, y - 0.1, z1 - 0.6, 14); q.rotation.z = Math.PI / 2; this.group.add(q);
       const e = cyl(r, r, z1 - z0 - 1, M(c, 0.4, 0.3), x1 - 0.7, y + 0.1, 0, 14); e.rotation.x = Math.PI / 2; this.group.add(e);
+      // Repeated bolted couplings break up the long pipe runs and make the
+      // overhead utility network feel assembled and serviceable.
+      for (let x = -30; x <= 30; x += 10) {
+        couplers.add(x, y, z0 + 0.55, r * 1.52, 0.1, r * 1.52, 0, undefined, 0, Math.PI / 2);
+        couplers.add(x, y - 0.1, z1 - 0.6, r * 1.52, 0.1, r * 1.52, 0, undefined, 0, Math.PI / 2);
+      }
     }
     for (let x = x0 + 3; x < x1; x += 4) { brk.add(x, 7.4, z0 + 0.4, 0.12, 1.6, 0.3); brk.add(x, 7.3, z1 - 0.45, 0.12, 1.6, 0.3); }
+    this.group.add(brk.done(), couplers.done());
     for (let x = x0 + 8; x < x1; x += 14) { // вентили
       this.group.add(sph(0.26, M(PAL.red, 0.5), x, 6.9, z0 + 0.55, 10), tor(0.22, 0.04, M(PAL.red, 0.5), x, 7.25, z0 + 0.55, 14));
     }
