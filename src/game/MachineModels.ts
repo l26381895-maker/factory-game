@@ -44,11 +44,17 @@ export function buildMachineModel(type: MachineType): MModel {
   switch (type) {
     case 'furnace': {
       g.add(cyl(1.2, 1.3, 2.0, body, 0, 1.22, -0.1, 28));
+      for (let i = 0; i < 8; i++) {
+        const a = i * Math.PI / 4;
+        const rib = box(0.16, 1.55, 0.14, M(0xf6bd75, 0.58), Math.sin(a) * 1.18, 1.23, -0.1 + Math.cos(a) * 1.18, 0.055);
+        rib.rotation.y = a; g.add(rib);
+      }
       g.add(cyl(1.32, 1.32, 0.14, dark, 0, 0.5, -0.1, 28));
       g.add(cyl(1.28, 1.28, 0.14, dark, 0, 1.75, -0.1, 28));
       g.add(cyl(0.55, 1.2, 0.7, M(0xf7c08a, 0.55), 0, 2.57, -0.1, 28));
       g.add(cyl(0.3, 0.36, 1.7, steel, 0.45, 3.35, -0.35)); g.add(cyl(0.4, 0.3, 0.15, dark, 0.45, 4.25, -0.35));
       g.add(box(1.2, 1.1, 0.2, dark, 0, 1.0, 1.12, 0.06));
+      const doorRim = tor(0.58, 0.075, metal(0xf2c58c, 0.5), 0, 1.0, 1.245, 24); g.add(doorRim);
       const door = glow(0xff8a3d, 0.5); g.add(box(0.9, 0.8, 0.1, door, 0, 1.0, 1.24, 0.05));
       g.add(cyl(0.12, 0.12, 1.7, M(PAL.teal, 0.4, 0.3), -1.45, 1.1, -0.2, 12)); const hp = cyl(0.12, 0.12, 0.9, M(PAL.teal, 0.4, 0.3), -1.0, 1.95, -0.2, 12); hp.rotation.z = Math.PI / 2; g.add(hp);
       const smoke: THREE.Mesh[] = [];
@@ -72,6 +78,14 @@ export function buildMachineModel(type: MachineType): MModel {
       g.add(box(1.2, 0.18, 0.9, M(PAL.yellow, 0.5), 0, 1.2, -0.1, 0.04));
       g.add(box(0.45, 3.3, 0.7, body, -1.15, 1.85, -0.2, 0.06)); g.add(box(0.45, 3.3, 0.7, body, 1.15, 1.85, -0.2, 0.06));
       g.add(box(2.95, 0.6, 1.1, body, 0, 3.35, -0.2, 0.08));
+      // Twin guide columns and hydraulic reservoir make the press read as a
+      // guided, load-bearing stamping machine rather than a bare gantry.
+      for (const x of [-0.88, 0.88]) {
+        const guide = cyl(0.075, 0.075, 2.15, metal(0xc3d0d8, 0.42), x, 2.0, 0.35, 12); g.add(guide);
+        g.add(tor(0.105, 0.025, M(PAL.dark, 0.5), x, 0.95, 0.35, 12), tor(0.105, 0.025, M(PAL.dark, 0.5), x, 3.04, 0.35, 12));
+      }
+      g.add(cyl(0.38, 0.38, 0.5, M(PAL.dark, 0.62, 0.2), 0, 3.03, -0.2, 18));
+      g.add(cyl(0.18, 0.18, 0.52, metal(PAL.grey), 0, 2.55, -0.2, 16));
       g.add(cyl(0.26, 0.26, 0.7, steel, 0, 2.8, -0.1, 18));
       const ram = new THREE.Group();
       ram.add(box(1.5, 0.5, 1.1, M(PAL.orange, 0.5), 0, 0, 0, 0.07));
@@ -90,6 +104,10 @@ export function buildMachineModel(type: MachineType): MModel {
     case 'lathe': {
       g.add(box(0.9, 0.95, 0.9, body, -1.0, 0.7, 0, 0.06)); g.add(box(0.9, 0.95, 0.9, body, 1.0, 0.7, 0, 0.06));
       g.add(box(2.9, 0.3, 1.1, M(0x7f93a6, 0.45, 0.3), 0, 1.3, 0, 0.05));
+      for (const z of [-0.42, 0.42]) {
+        g.add(box(2.35, 0.075, 0.09, metal(0xc6d1d8, 0.42), 0.05, 1.5, z, 0.025));
+        for (const x of [-0.75, -0.25, 0.25, 0.75]) g.add(cyl(0.035, 0.035, 0.025, metal(0x7c8791, 0.5), x, 1.55, z, 8));
+      }
       g.add(box(0.9, 0.9, 0.95, M(PAL.light, 0.5), -1.0, 1.9, 0, 0.07));
       g.add(box(0.5, 0.6, 0.6, M(PAL.light, 0.5), 1.1, 1.75, 0, 0.06));
       const chuck = new THREE.Group(); chuck.position.set(-0.4, 1.9, 0);
@@ -114,6 +132,13 @@ export function buildMachineModel(type: MachineType): MModel {
       spindle.add(cyl(0.12, 0.12, 0.5, dark, 0, 0.35, 0, 12)); spindle.add(cyl(0.2, 0.2, 0.28, metal(PAL.yellow, 0.3), 0, 0, 0, 12));
       for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2; spindle.add(box(0.06, 0.2, 0.06, steel, Math.cos(a) * 0.2, 0, Math.sin(a) * 0.2, 0.01)); }
       g.add(spindle);
+      const coolantPath = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(1.25, 2.85, -0.48), new THREE.Vector3(1.48, 2.65, -0.42),
+        new THREE.Vector3(1.38, 2.25, -0.28), new THREE.Vector3(0.35, 1.95, -0.08),
+      ]);
+      const coolant = new THREE.Mesh(new THREE.TubeGeometry(coolantPath, 12, 0.035, 7, false), M(PAL.teal, 0.48, 0.12));
+      coolant.castShadow = true; coolant.receiveShadow = true; g.add(coolant);
+      g.add(sph(0.07, metal(PAL.grey, 0.5), 0.35, 1.94, -0.08, 10));
       anim = (dt, t, k) => { spindle.rotation.y += dt * k * 25; table.position.x = -0.1 + Math.sin(t * 1.1) * 0.35 * k; return k > 0.4 && Math.random() < dt * 0.4 ? 'clank' : null; };
       break;
     }
@@ -121,7 +146,9 @@ export function buildMachineModel(type: MachineType): MModel {
       g.add(cyl(0.18, 0.22, 2.8, M(PAL.light, 0.5), 0, 1.6, -0.55, 16));
       g.add(box(0.8, 0.65, 0.9, body, 0, 2.7, -0.2, 0.07));
       const tab = cyl(0.58, 0.58, 0.12, steel, 0, 1.15, -0.1, 24); g.add(tab);
+      g.add(tor(0.22, 0.045, metal(PAL.grey, 0.46), 0, 2.45, -0.55, 18));
       g.add(box(0.5, 0.3, 0.4, M(PAL.light, 0.4, 0.3), 0, 1.4, -0.1, 0.04));
+      for (const x of [-0.2, 0.2]) g.add(box(0.12, 0.24, 0.16, M(PAL.orange, 0.52), x, 1.57, 0.18, 0.025));
       const bit = new THREE.Group(); bit.position.set(0, 2.1, -0.1);
       bit.add(cyl(0.12, 0.12, 0.3, dark, 0, 0.3, 0, 12)); bit.add(cyl(0.05, 0.015, 0.6, metal(0xe0e7ee, 0.2), 0, -0.1, 0, 8)); g.add(bit);
       anim = (dt, t, k) => { bit.rotation.y += dt * k * 30; bit.position.y = 1.95 - (k > 0.05 ? (0.5 + 0.5 * Math.sin(t * 3)) * 0.5 * k : 0) + 0.2; return null; };
@@ -164,6 +191,12 @@ export function buildMachineModel(type: MachineType): MModel {
       const bx = box(0.5, 0.4, 0.45, M(0xd9a066, 0.7), 0, 0.97, 0.35, 0.04); g.add(bx);
       const flapL = box(0.9, 0.06, 0.6, M(PAL.light, 0.5), -0.5, 1.9, -0.15, 0.02); const flapR = box(0.9, 0.06, 0.6, M(PAL.light, 0.5), 0.5, 1.9, -0.15, 0.02);
       g.add(flapL, flapR);
+      // Twin soft-feed rollers guide the carton into the sealing jaws.
+      for (const x of [-0.72, 0.72]) {
+        const guide = cyl(0.13, 0.13, 0.48, M(PAL.light, 0.54, 0.15), x, 1.12, 0.39, 16); guide.rotation.x = Math.PI / 2; g.add(guide);
+        const cap = cyl(0.16, 0.16, 0.045, M(PAL.orange, 0.55), x, 1.12, 0.64, 14); cap.rotation.x = Math.PI / 2; g.add(cap);
+      }
+      g.add(box(0.18, 0.48, 0.18, metal(PAL.grey, 0.55), -1.1, 1.45, 0.22, 0.035), box(0.18, 0.48, 0.18, metal(PAL.grey, 0.55), 1.1, 1.45, 0.22, 0.035));
       const roll = cyl(0.3, 0.3, 0.4, M(PAL.orange, 0.5), -0.95, 2.05, -0.15, 16); roll.rotation.z = Math.PI / 2; roll.rotation.x = 0; g.add(roll);
       g.add(box(1.0, 0.5, 0.05, glass(), 0, 1.25, 0.8, 0.01));
       anim = (dt, t, k) => { bx.position.x = ((t * 0.5 * k) % 1) * 2.4 - 1.2; if (k < 0.05) bx.position.x = -1.2; flapL.rotation.z = Math.sin(t * 2) * 0.2 * k; flapR.rotation.z = -Math.sin(t * 2) * 0.2 * k; roll.rotation.x += dt * k * 4; return null; };

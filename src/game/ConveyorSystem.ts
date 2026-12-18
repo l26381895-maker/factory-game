@@ -302,10 +302,17 @@ export class BeltRenderer {
   private tmp = new THREE.Vector3();
   scroll = 0;
   constructor() {
-    this.tex = canvasTex(64, 64, (c, w, h) => {
-      c.fillStyle = '#3d4852'; c.fillRect(0, 0, w, h);
-      c.strokeStyle = '#66778a'; c.lineWidth = 5; c.lineJoin = 'round';
-      for (let y = 0; y < 2; y++) { c.beginPath(); c.moveTo(10, y * 32 + 26); c.lineTo(32, y * 32 + 8); c.lineTo(54, y * 32 + 26); c.stroke(); }
+    this.tex = canvasTex(96, 96, (c, w, h) => {
+      const base = c.createLinearGradient(0, 0, w, 0); base.addColorStop(0, '#36434b'); base.addColorStop(0.5, '#46545d'); base.addColorStop(1, '#36434b');
+      c.fillStyle = base; c.fillRect(0, 0, w, h);
+      // Soft molded transverse cleats and fine edge seams read as a belt
+      // surface rather than a flat strip, while retaining a restrained finish.
+      for (let y = 0; y < h; y += 16) {
+        c.fillStyle = 'rgba(25,34,39,.45)'; c.fillRect(0, y + 12, w, 2);
+        c.fillStyle = 'rgba(178,194,201,.17)'; c.beginPath(); c.roundRect(4, y + 3, w - 8, 5, 2.5); c.fill();
+        c.fillStyle = 'rgba(26,36,41,.26)'; c.beginPath(); c.roundRect(4, y + 10, w - 8, 3, 1.5); c.fill();
+      }
+      c.fillStyle = 'rgba(255,255,255,.16)'; c.fillRect(3, 0, 2, h); c.fillRect(w - 5, 0, 2, h);
     });
     this.tex.wrapS = this.tex.wrapT = THREE.RepeatWrapping; this.tex.colorSpace = THREE.SRGBColorSpace;
     const frameMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.2 });

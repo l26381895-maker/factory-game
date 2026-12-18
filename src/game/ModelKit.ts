@@ -92,15 +92,23 @@ const T = (x: number, y: number, z: number, rx = 0, ry = 0, rz = 0) =>
 const RB = (w: number, h: number, d: number, r = 0.02) => new RoundedBoxGeometry(w, h, d, 2, Math.min(r, Math.min(w, h, d) / 2 - 0.001));
 
 function gearGeo(r: number, teeth: number, depth: number) {
+  // Four-point tooth profiles keep each gear legible at belt scale; a small
+  // extrusion bevel catches the soft factory lighting without looking metallic-hard.
   const s = new THREE.Shape();
-  const n = teeth * 2;
-  for (let i = 0; i < n; i++) {
-    const a = (i / n) * Math.PI * 2; const rr = i % 2 === 0 ? r : r * 0.78;
-    const a2 = ((i + 0.5) / n) * Math.PI * 2;
-    s.lineTo(Math.cos(a) * rr, Math.sin(a) * rr); s.lineTo(Math.cos(a2) * rr, Math.sin(a2) * rr);
+  const steps = 8;
+  const profile = [0.78, 0.78, 0.96, 1, 1, 0.96, 0.78, 0.78];
+  for (let i = 0; i < teeth * steps; i++) {
+    const tooth = Math.floor(i / steps);
+    const step = i % steps;
+    const a = (tooth + step / steps) * Math.PI * 2 / teeth;
+    const rr = r * profile[step];
+    const x = Math.cos(a) * rr, y = Math.sin(a) * rr;
+    if (i === 0) s.moveTo(x, y); else s.lineTo(x, y);
   }
-  const hole = new THREE.Path(); hole.absarc(0, 0, r * 0.28, 0, Math.PI * 2, true); s.holes.push(hole);
-  const g = new THREE.ExtrudeGeometry(s, { depth, bevelEnabled: false });
+  s.closePath();
+  const hole = new THREE.Path(); hole.absarc(0, 0, r * 0.3, 0, Math.PI * 2, true); s.holes.push(hole);
+  const bevel = Math.min(depth * 0.12, r * 0.035);
+  const g = new THREE.ExtrudeGeometry(s, { depth, bevelEnabled: true, bevelSegments: 2, bevelSize: bevel, bevelThickness: bevel, curveSegments: 4 });
   g.translate(0, 0, -depth / 2); g.rotateX(-Math.PI / 2);
   return g;
 }
